@@ -51,7 +51,7 @@ async function build(): Promise<Container> {
     capacityCheckEvery: 200,
   });
   const tracking = new TrackingController(
-    { gps: new ExpoLocationSource(), simulated: new SimulatedRouteSource() },
+    { gps: new ExpoLocationSource(), simulated: new SimulatedRouteSource(() => settings.identity().vehicleId) },
     recordPosition,
   );
   const scheduler = new SyncScheduler(syncEngine, connectivity, recordPosition, {
