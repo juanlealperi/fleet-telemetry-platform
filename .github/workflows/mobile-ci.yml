@@ -1,0 +1,39 @@
+name: Mobile CI
+
+on:
+  pull_request:
+    paths: ["apps/mobile/**", "packages/contracts/**", ".github/workflows/mobile-*.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/mobile/**", "packages/contracts/**"]
+
+concurrency:
+  group: mobile-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "@fleet/mobile..."
+        working-directory: .
+      - run: pnpm --filter "@fleet/contracts" build
+        working-directory: .
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Unit tests (SyncEngine, RecordPosition, backoff)
+        run: pnpm test -- --coverage
+      - name: Expo doctor (compatibilidad de dependencias con el SDK)
+        run: npx expo-doctor
+      - name: Bundle JS (verifica que Metro compila para ambas plataformas)
+        run: npx expo export --platform ios --platform android --output-dir dist-ci

@@ -1,0 +1,3 @@
+# Identificadores de la app (deben coincidir con app.json).
+app_identifier("com.fleetops.driver")   # iOS
+package_name("com.fleetops.driver")     # Android

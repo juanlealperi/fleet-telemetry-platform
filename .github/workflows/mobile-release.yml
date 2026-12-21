@@ -1,0 +1,128 @@
+name: Mobile Release
+
+# Se dispara con un tag `mobile-v1.2.3` o manualmente. Los secretos viven en el environment
+# "mobile-production" (con aprobación manual obligatoria en GitHub).
+on:
+  push:
+    tags: ["mobile-v*"]
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Plataforma"
+        type: choice
+        options: [both, android, ios]
+        default: both
+      publish:
+        description: "Publicar en tiendas (Play interno / TestFlight)"
+        type: boolean
+        default: false
+
+env:
+  APP_ENV: production
+  BUILD_NUMBER: ${{ github.run_number }}
+  EXPO_PUBLIC_INGEST_URL: ${{ vars.EXPO_PUBLIC_INGEST_URL }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --filter "@fleet/mobile..."
+      - run: pnpm --filter "@fleet/contracts" build
+      - run: pnpm --filter "@fleet/mobile" typecheck && pnpm --filter "@fleet/mobile" test
+
+  android:
+    needs: test
+    if: github.event_name == 'push' || inputs.platform != 'ios'
+    runs-on: ubuntu-latest
+    environment: mobile-production
+    timeout-minutes: 45
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.3", bundler-cache: true, working-directory: apps/mobile }
+      - run: pnpm install --frozen-lockfile --filter "@fleet/mobile..."
+        working-directory: .
+      - run: pnpm --filter "@fleet/contracts" build
+        working-directory: .
+      - name: Generar proyecto nativo (CNG)
+        run: npx expo prebuild --platform android --clean --no-install
+      - name: Restaurar keystore de firma
+        # `secrets` no se puede usar en `if`: se expone vía env a nivel de job.
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+      - name: Fastlane
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PLAY_STORE_JSON_KEY: ${{ secrets.PLAY_STORE_JSON_KEY }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.publish }}" = "true" ]; then
+            bundle exec fastlane android beta
+          else
+            bundle exec fastlane android build
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release-${{ github.run_number }}
+          path: |
+            apps/mobile/android/app/build/outputs/apk/release/*.apk
+            apps/mobile/android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: warn
+
+  ios:
+    needs: test
+    if: github.event_name == 'push' || inputs.platform != 'android'
+    runs-on: macos-latest
+    environment: mobile-production
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.3", bundler-cache: true, working-directory: apps/mobile }
+      - run: pnpm install --frozen-lockfile --filter "@fleet/mobile..."
+        working-directory: .
+      - run: pnpm --filter "@fleet/contracts" build
+        working-directory: .
+      - name: Generar proyecto nativo (CNG) + CocoaPods
+        run: npx expo prebuild --platform ios --clean
+      - name: Fastlane
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.publish }}" = "true" ]; then
+            bundle exec fastlane ios beta
+          else
+            bundle exec fastlane ios build
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-release-${{ github.run_number }}
+          path: apps/mobile/build/*.ipa
+          if-no-files-found: warn
