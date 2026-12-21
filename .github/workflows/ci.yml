@@ -1,0 +1,59 @@
+name: CI (backend, web, infra)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Build packages y servicios
+        run: pnpm build
+      - name: Typecheck
+        run: pnpm -r --filter "./packages/**" --filter "./services/**" typecheck
+      - name: Tests (dominio, casos de uso, HTTP)
+        run: pnpm -r --filter "./packages/**" --filter "./services/**" test
+      - name: Web build + lint
+        run: pnpm --filter "@fleet/web" build && pnpm --filter "@fleet/web" lint
+
+  docker-images:
+    needs: backend-web
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [ingestion-api, telemetry-processor, fleet-api, ai-agent]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/service.Dockerfile
+          build-args: SERVICE=${{ matrix.service }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform/environments/dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive ../../
+      - run: terraform init -backend=false
+      - run: terraform validate
