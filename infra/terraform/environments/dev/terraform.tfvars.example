@@ -1,0 +1,4 @@
+workload_account_id = "111111111111"
+domain_name         = "fleet-dev.example.com"
+certificate_arn     = "arn:aws:acm:us-east-1:111111111111:certificate/00000000-0000-0000-0000-000000000000"
+image_tag           = "git-sha-abc1234"
