@@ -1,0 +1,19 @@
+{
+  "name": "@fleet/fleet-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Herramienta de desarrollo: simula una flota enviando telemetría a ingestion-api (incluye backlog offline y casos de alerta).",
+  "type": "module",
+  "main": "./dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "dev": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fleet/contracts": "workspace:*",
+    "@fleet/service-kit": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}
