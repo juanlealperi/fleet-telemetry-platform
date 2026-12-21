@@ -1,0 +1,23 @@
+{
+  "name": "@fleet/resilience",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Circuit breaker y retry con backoff exponencial + jitter. Sin dependencias (Node y React Native).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  }
+}
