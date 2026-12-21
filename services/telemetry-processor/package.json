@@ -1,0 +1,25 @@
+{
+  "name": "@fleet/telemetry-processor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "dev": "tsx watch src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fleet/contracts": "workspace:*",
+    "@fleet/resilience": "workspace:*",
+    "@fleet/service-kit": "workspace:*",
+    "kafkajs": "^2.2.4",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
+  }
+}
