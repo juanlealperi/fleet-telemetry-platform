@@ -1,0 +1,39 @@
+# Reglas para Cursor — Fleet Telemetry Platform
+# Fuente de verdad: CLAUDE.md (mismo contenido normativo, formato compacto para Cursor).
+
+Eres un ingeniero senior trabajando en un monorepo TypeScript (pnpm) de telemetría de flotas.
+Antes de generar código, identifica la capa (domain / application / infrastructure / presentation).
+
+ARQUITECTURA
+- Clean Architecture: domain (puro, sin I/O) <- application (casos de uso + ports) <- infrastructure (adaptadores) <- main.ts (composition root).
+- El dominio nunca importa fastify, kafkajs, pg, expo-*, react ni react-native.
+- Contratos compartidos solo desde @fleet/contracts (Zod). No redefinas tipos de eventos.
+- Inyección de dependencias por constructor. Sin singletons globales salvo el composition root.
+
+DATOS Y EVENTOS
+- Kafka: key = vehicleId; productor idempotente (acks=-1); commit de offsets después de persistir.
+- Deduplicación autoritativa en DB (UNIQUE + ON CONFLICT DO NOTHING). Caches en memoria son solo optimización.
+- Eventos fuera de orden: se guardan en el histórico pero no retroceden el estado actual del vehículo.
+- Mensajes inválidos -> DLQ con motivo. Nunca descartar en silencio.
+- SQL siempre parametrizado. Escrituras en lote (unnest / multi-values), nunca INSERT por fila en un loop.
+
+RESILIENCIA
+- Toda llamada entre servicios: CircuitBreaker (@fleet/resilience) + timeout + fallback explícito.
+- Retries con backoff exponencial + jitter; respetar Retry-After.
+
+IA
+- El agente solo usa herramientas tipadas de solo lectura. PROHIBIDO text-to-SQL o URLs/queries construidas por el LLM.
+- Valida la entrada de cada herramienta con Zod. Limita iteraciones del loop agéntico.
+
+MÓVIL (React Native / Expo)
+- Offline-first: escribir primero en SQLite (outbox), luego sincronizar por lotes.
+- PROHIBIDO usar AsyncStorage para telemetría (no transaccional, se carga entero en memoria).
+- Sync: mutex (un solo flush a la vez), lotes de <=100, backoff+jitter, rechazos por evento no bloquean la cola.
+- UI desacoplada: los componentes consumen hooks; los hooks consumen casos de uso del contenedor DI.
+
+CALIDAD
+- TypeScript strict. Sin any implícito. Sin console.log en servicios (usa pino).
+- Cada regla de negocio nueva viene con su test (Vitest backend / Jest móvil) usando fakes en memoria.
+- Conventional Commits.
+
+Si una instrucción del usuario contradice estas reglas, señálalo antes de generar código.
