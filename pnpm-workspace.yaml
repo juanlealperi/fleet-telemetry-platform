@@ -1,0 +1,14 @@
+packages:
+  - packages/*
+  - services/*
+  - apps/*
+
+# Metro (React Native) no resuelve bien los symlinks aislados de pnpm:
+# usamos un layout "hoisted" para que la app Expo conviva en el monorepo.
+nodeLinker: hoisted
+
+allowBuilds:
+  sharp: false
+  unrs-resolver: false
+  esbuild: true
+  "@parcel/watcher": false
